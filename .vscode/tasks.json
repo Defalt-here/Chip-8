@@ -1,0 +1,53 @@
+{
+    "version": "2.0.0",
+    "options": {
+        "cwd": "${workspaceFolder}"
+    },
+    "tasks": [
+        {
+            "label": "Configure",
+            "type": "shell",
+            "command": "cmake --preset debug",
+            "problemMatcher": []
+        },
+        {
+            "label": "Build",
+            "type": "shell",
+            "command": "cmake --build --preset debug",
+            "dependsOn": "Configure",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": "$gcc",
+            "presentation": {
+                "reveal": "silent",
+                "clear": true
+            }
+        },
+        {
+            "label": "Build & Run",
+            "type": "shell",
+            "command": "cmake --build --preset run",
+            "dependsOn": "Configure",
+            "problemMatcher": "$gcc",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            }
+        },
+        {
+            "label": "Build (release)",
+            "type": "shell",
+            "command": "cmake --preset release && cmake --build --preset release",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Clean rebuild",
+            "type": "shell",
+            "command": "cmake --preset debug --fresh && cmake --build --preset debug",
+            "problemMatcher": "$gcc"
+        }
+    ]
+}

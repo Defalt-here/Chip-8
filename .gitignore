@@ -1,0 +1,30 @@
+# Build output
+build/
+out/
+compile_commands.json
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+CMakeUserPresets.json
+*.cmake.stamp
+
+# Ninja / Make
+.ninja_deps
+.ninja_log
+Makefile
+
+# Compiled objects and binaries
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.exe
+
+# Editor / OS
+.cache/
+.DS_Store
+*.swp
