@@ -17,6 +17,7 @@ public:
     void PrintDisplay() const;
     bool LoadROM(const std::string& filename);
     void ResetFontset();
+    void UpdateTimers();
     std::array<uint8_t, 4096> memory;
     std::array<bool, 64 * 32> display;
     std::array<uint8_t, 16> keypad;

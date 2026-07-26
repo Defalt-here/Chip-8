@@ -20,6 +20,7 @@ add_executable(
     src/main.cpp
     src/cpu.cpp
     src/renderer.cpp
+    src/audio.cpp
 )
 
 target_include_directories(chip8 PRIVATE include)

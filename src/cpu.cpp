@@ -33,9 +33,15 @@ void CPU::Reset()
     display.fill(false);
     memory.fill(0);
     V.fill(0);
+    // Without this the keypad starts as stack garbage. SetKey() only ever
+    // touches a slot when that physical key is pressed or released, so any key
+    // the player never touches would stay stuck "held" for the whole session.
+    keypad.fill(0);
     I = 0;
     SP = 0;
     PC = 0x200;
+    delayTimer = 0;
+    soundTimer = 0;
     ResetFontset();
 }
 
@@ -335,17 +341,21 @@ void CPU::OpD()
 
 void CPU::OpE()
 {
+    // Only the low nibble is a valid key. A ROM is free to leave junk in the
+    // high nibble, and indexing with the full byte would read past the array.
+    const uint8_t key = V[X] & 0x0F;
+
     switch (NN)
     {
     case 0x9E:
-        if (keypad[V[X]])
+        if (keypad[key])
             PC += 4;
         else
             PC += 2;
         break;
 
     case 0xA1:
-        if (!keypad[V[X]])
+        if (!keypad[key])
             PC += 4;
         else
             PC += 2;
@@ -362,7 +372,8 @@ void CPU::OpF()
     switch (NN)
     {
     case 0x07:
-        // LD Vx, DT
+        V[X] = delayTimer;
+        PC += 2;
         break;
 
     case 0x0A:
@@ -386,11 +397,13 @@ void CPU::OpF()
     }
 
     case 0x15:
-        // LD DT, Vx
+        delayTimer = V[X];
+        PC += 2;
         break;
 
     case 0x18:
-        // LD ST, Vx
+        soundTimer = V[X];
+        PC += 2;
         break;
 
     case 0x1E:
@@ -439,7 +452,6 @@ void CPU::Clock()
     Fetch();
     Decode();
     (this->*opcodeTable[instruction])();
-    std::cout << "Opcode: 0x" << std::hex << opcode << '\n';
 }
 
 //---- Display ----
@@ -493,4 +505,15 @@ void CPU::ResetFontset()
     {
         memory[0x50 + i] = fontset[i];
     }
+}
+
+//---- Timers ----
+
+void CPU::UpdateTimers()
+{
+    if (delayTimer > 0)
+        delayTimer--;
+
+    if (soundTimer > 0)
+        soundTimer--;
 }
