@@ -2,7 +2,6 @@
 #include <iostream>
 #include <cstdlib>
 
-
 // Indexed by the top nibble of the opcode, so the order here is Op0..OpF.
 CPU::OpFunc CPU::opcodeTable[16] = {
     &CPU::Op0,
@@ -28,7 +27,6 @@ CPU::CPU()
     Reset();
 }
 
-
 //------Helpers
 void CPU::Reset()
 {
@@ -37,10 +35,8 @@ void CPU::Reset()
     V.fill(0);
     I = 0;
     SP = 0;
-    PC = 0x200; // Program counter starts at 0x200
-    // Mock data in memory for testing
-    // memory[0x200] = 0x65; // Example opcode
-    // memory[0x201] = 0x2A; // Example opcode
+    PC = 0x200;
+    ResetFontset();
 }
 
 void CPU::PrintState() const
@@ -99,7 +95,8 @@ void CPU::RunUntilEnd(bool debug)
 
         Decode();
 
-        if (debug == 1) std::cout << "Opcode: 0x" << std::hex << opcode << '\n';
+        if (debug == 1)
+            std::cout << "Opcode: 0x" << std::hex << opcode << '\n';
 
         (this->*opcodeTable[instruction])();
     }
@@ -119,7 +116,6 @@ void CPU::Fetch()
 {
     opcode = (memory[PC] << 8) | memory[PC + 1];
 }
-
 
 //------Opcode Families
 
@@ -324,7 +320,7 @@ void CPU::OpD()
                 uint8_t x = (xPos + col) % 64;
                 uint8_t y = (yPos + row) % 32;
 
-                bool& pixel = Pixel(x, y);
+                bool &pixel = Pixel(x, y);
 
                 if (pixel)
                     V[0xF] = 1;
@@ -342,11 +338,17 @@ void CPU::OpE()
     switch (NN)
     {
     case 0x9E:
-        // SKP
+        if (keypad[V[X]])
+            PC += 4;
+        else
+            PC += 2;
         break;
 
     case 0xA1:
-        // SKNP
+        if (!keypad[V[X]])
+            PC += 4;
+        else
+            PC += 2;
         break;
 
     default:
@@ -364,8 +366,24 @@ void CPU::OpF()
         break;
 
     case 0x0A:
-        // LD Vx, K
+    {
+        bool found = false;
+
+        for (uint8_t i = 0; i < 16; i++)
+        {
+            if (keypad[i])
+            {
+                V[X] = i;
+                found = true;
+                break;
+            }
+        }
+
+        if (found)
+            PC += 2;
+
         break;
+    }
 
     case 0x15:
         // LD DT, Vx
@@ -376,17 +394,19 @@ void CPU::OpF()
         break;
 
     case 0x1E:
-        V[X] += I;
+        I += V[X];
+        PC += 2;
         break;
 
     case 0x29:
-        // LD F, Vx
+        I = 0x50 + V[X] * 5;
+        PC += 2;
         break;
 
     case 0x33:
         memory[I] = V[X] / 100;
         memory[I + 1] = (V[X] / 10) % 10;
-        memory[I + 2] = V[X] % 10; 
+        memory[I + 2] = V[X] % 10;
         PC += 2;
         break;
 
@@ -422,10 +442,9 @@ void CPU::Clock()
     std::cout << "Opcode: 0x" << std::hex << opcode << '\n';
 }
 
-
 //---- Display ----
 
-bool& CPU :: Pixel(uint8_t x, uint8_t y)
+bool &CPU ::Pixel(uint8_t x, uint8_t y)
 {
     return display[y * 64 + x];
 }
@@ -443,26 +462,35 @@ void CPU::PrintDisplay() const
     }
 }
 
-
 //---- ROM Loading ----
 
 #include <fstream>
 
-bool CPU::LoadROM(const std::string& filename)
+bool CPU::LoadROM(const std::string &filename)
 {
     std::ifstream file(filename, std::ios::binary);
 
-    if(!file)
+    if (!file)
         return false;
 
     file.seekg(0, std::ios::end);
     size_t size = file.tellg();
     file.seekg(0, std::ios::beg);
 
-    if(size > (4096 - 0x200))
+    if (size > (4096 - 0x200))
         return false;
 
-    file.read(reinterpret_cast<char*>(&memory[0x200]), size);
+    file.read(reinterpret_cast<char *>(&memory[0x200]), size);
 
     return true;
+}
+
+//---- Fontset ----
+
+void CPU::ResetFontset()
+{
+    for (size_t i = 0; i < fontset.size(); i++)
+    {
+        memory[0x50 + i] = fontset[i];
+    }
 }

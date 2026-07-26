@@ -1,5 +1,7 @@
 #include "renderer.hpp"
 
+
+
 Renderer::Renderer()
 {
     SDL_Init(SDL_INIT_VIDEO);
@@ -24,7 +26,42 @@ Renderer::~Renderer()
     SDL_Quit();
 }
 
-bool Renderer::PollEvents()
+// The original COSMAC VIP keypad was a 4x4 hex grid, so the left-hand block of
+// a QWERTY keyboard stands in for it:
+//
+//     1 2 3 C        1 2 3 4
+//     4 5 6 D   <--  Q W E R
+//     7 8 9 E        A S D F
+//     A 0 B F        Z X C V
+void Renderer::SetKey(std::array<uint8_t,16>& keypad, SDL_Keycode key, bool pressed)
+{
+    switch(key)
+    {
+        case SDLK_1: keypad[0x1] = pressed; break;
+        case SDLK_2: keypad[0x2] = pressed; break;
+        case SDLK_3: keypad[0x3] = pressed; break;
+        case SDLK_4: keypad[0xC] = pressed; break;
+
+        case SDLK_q: keypad[0x4] = pressed; break;
+        case SDLK_w: keypad[0x5] = pressed; break;
+        case SDLK_e: keypad[0x6] = pressed; break;
+        case SDLK_r: keypad[0xD] = pressed; break;
+
+        case SDLK_a: keypad[0x7] = pressed; break;
+        case SDLK_s: keypad[0x8] = pressed; break;
+        case SDLK_d: keypad[0x9] = pressed; break;
+        case SDLK_f: keypad[0xE] = pressed; break;
+
+        case SDLK_z: keypad[0xA] = pressed; break;
+        case SDLK_x: keypad[0x0] = pressed; break;
+        case SDLK_c: keypad[0xB] = pressed; break;
+        case SDLK_v: keypad[0xF] = pressed; break;
+
+        default: break;
+    }
+}
+
+bool Renderer::PollEvents(std::array<uint8_t,16>& keypad)
 {
     SDL_Event event;
 
@@ -50,7 +87,15 @@ bool Renderer::PollEvents()
                 {
                     return false;
                 }
+                // Auto-repeat re-sends KEYDOWN for a key that is already held;
+                // writing the same 1 again is harmless.
+                SetKey(keypad,event.key.keysym.sym,true);
                 break;
+
+            case SDL_KEYUP:
+                SetKey(keypad,event.key.keysym.sym,false);
+                break;
+
         }
     }
 

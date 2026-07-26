@@ -2,7 +2,7 @@
 #include <string>
 #include <array>
 #include <cstdint>
-
+#include "font.hpp"
 class CPU
 {
 public:
@@ -16,8 +16,12 @@ public:
     bool& Pixel(uint8_t x, uint8_t y);
     void PrintDisplay() const;
     bool LoadROM(const std::string& filename);
+    void ResetFontset();
     std::array<uint8_t, 4096> memory;
     std::array<bool, 64 * 32> display;
+    std::array<uint8_t, 16> keypad;
+    uint8_t delayTimer = 0;
+    uint8_t soundTimer = 0;
 private:
     // ===== CPU =====
     std::array<uint8_t, 16> V;
