@@ -5,7 +5,7 @@
 // Usage: chip8 [rom]
 int main(int argc, char** argv)
 {
-    const char* rom = (argc > 1) ? argv[1] : "roms/Pong.ch8";
+    const char* rom = (argc > 1) ? argv[1] : "roms/AstroDodge.ch8";
 
     Emulator emulator;
 

@@ -28,3 +28,6 @@ Makefile
 .cache/
 .DS_Store
 *.swp
+
+# ROMs
+roms/*
