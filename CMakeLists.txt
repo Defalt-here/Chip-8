@@ -22,6 +22,8 @@ add_executable(
     src/renderer.cpp
     src/audio.cpp
     src/emulator.cpp
+    src/ConsoleLink.cpp
+    src/RemoteConsole.cpp
 )
 
 target_include_directories(chip8 PRIVATE include)

@@ -1,8 +1,18 @@
 #pragma once
-#include <string>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include "font.hpp"
+
+// A ROM loads at 0x200 and may run to the top of the 4 KB address space.
+static constexpr std::size_t ROM_CAPACITY = 4096 - 0x200;
+
+// The console builds this file too, where there is no filesystem and <string>
+// is dead weight. Everything guarded below is host-only by consequence.
+#ifndef ARDUINO
+#include <string>
+#endif
+
 class CPU
 {
 public:
@@ -15,7 +25,11 @@ public:
     void RunUntilEnd(bool debug = false);
     bool& Pixel(uint8_t x, uint8_t y);
     void PrintDisplay() const;
+    // Portable: what the console loads from a ROM packet.
+    bool LoadROM(const uint8_t* data, std::size_t size);
+#ifndef ARDUINO
     bool LoadROM(const std::string& filename);
+#endif
     void ResetFontset();
     void UpdateTimers();
     std::array<uint8_t, 4096> memory;

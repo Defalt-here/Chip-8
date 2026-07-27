@@ -1,6 +1,43 @@
 #include "cpu.hpp"
-#include <iostream>
 #include <cstdlib>
+
+// Debug output has to vanish on the console rather than merely be silenced.
+//
+// There, std::cout resolves to stdout, which the Arduino core routes to UART0 --
+// the same wire the binary link runs on. One "Unknown opcode" would inject ASCII
+// into the middle of a framebuffer frame; the header CRC resyncs, but the frame
+// is lost. (Confirmed on the board: cout and Serial.println interleave byte for
+// byte on one line.) Compiling it out also sheds the <iostream>/<fstream>
+// machinery, measured at ~239 KB of flash and ~7 KB of RAM on an ESP32.
+//
+// Routing through macros rather than #ifdef-ing each call site keeps this file
+// byte-identical between the two projects, which is what makes it syncable.
+#ifdef ARDUINO
+
+namespace
+{
+    struct NullOut
+    {
+        template <class T>
+        NullOut& operator<<(const T&) { return *this; }
+    };
+
+    NullOut g_nullOut;
+}
+
+#define CPU_OUT g_nullOut
+#define CPU_HEX 0
+#define CPU_DEC 0
+
+#else
+
+#include <iostream>
+
+#define CPU_OUT std::cout
+#define CPU_HEX std::hex
+#define CPU_DEC std::dec
+
+#endif
 
 // Indexed by the top nibble of the opcode, so the order here is Op0..OpF.
 CPU::OpFunc CPU::opcodeTable[16] = {
@@ -47,26 +84,26 @@ void CPU::Reset()
 
 void CPU::PrintState() const
 {
-    std::cout << "===== CHIP-8 CPU =====\n";
+    CPU_OUT << "===== CHIP-8 CPU =====\n";
 
-    std::cout << "PC : 0x"
-              << std::hex << PC << '\n';
+    CPU_OUT << "PC : 0x"
+              << CPU_HEX << PC << '\n';
 
-    std::cout << "I  : 0x"
-              << std::hex << I << '\n';
+    CPU_OUT << "I  : 0x"
+              << CPU_HEX << I << '\n';
 
-    std::cout << "SP : "
-              << std::dec << static_cast<int>(SP)
+    CPU_OUT << "SP : "
+              << CPU_DEC << static_cast<int>(SP)
               << '\n';
 
-    std::cout << "\nRegisters:\n";
+    CPU_OUT << "\nRegisters:\n";
 
     for (int i = 0; i < 16; i++)
     {
-        std::cout << "V"
-                  << std::hex << i
+        CPU_OUT << "V"
+                  << CPU_HEX << i
                   << " = "
-                  << std::dec
+                  << CPU_DEC
                   << static_cast<int>(V[i])
                   << '\n';
     }
@@ -102,7 +139,7 @@ void CPU::RunUntilEnd(bool debug)
         Decode();
 
         if (debug == 1)
-            std::cout << "Opcode: 0x" << std::hex << opcode << '\n';
+            CPU_OUT << "Opcode: 0x" << CPU_HEX << opcode << '\n';
 
         (this->*opcodeTable[instruction])();
     }
@@ -146,8 +183,8 @@ void CPU::Op0()
 
     default:
     {
-        std::cout << "Unknown opcode: 0x"
-                  << std::hex << opcode << '\n';
+        CPU_OUT << "Unknown opcode: 0x"
+                  << CPU_HEX << opcode << '\n';
         break;
     }
     }
@@ -197,8 +234,8 @@ void CPU::Op5()
 
     default:
     {
-        std::cout << "Unknown opcode: "
-                  << std::hex << opcode << '\n';
+        CPU_OUT << "Unknown opcode: "
+                  << CPU_HEX << opcode << '\n';
         break;
     }
     }
@@ -267,8 +304,8 @@ void CPU::Op8()
         break;
 
     default:
-        std::cout << "Unknown opcode: 0x"
-                  << std::hex << opcode << '\n';
+        CPU_OUT << "Unknown opcode: 0x"
+                  << CPU_HEX << opcode << '\n';
         return;
     }
 
@@ -287,7 +324,7 @@ void CPU::Op9()
         break;
 
     default:
-        std::cout << "Unknown opcode\n";
+        CPU_OUT << "Unknown opcode\n";
     }
 }
 
@@ -362,7 +399,7 @@ void CPU::OpE()
         break;
 
     default:
-        std::cout << "Unknown opcode\n";
+        CPU_OUT << "Unknown opcode\n";
         break;
     }
 }
@@ -442,7 +479,7 @@ void CPU::OpF()
         break;
     }
     default:
-        std::cout << "Unknown opcode\n";
+        CPU_OUT << "Unknown opcode\n";
         break;
     }
 }
@@ -467,16 +504,33 @@ void CPU::PrintDisplay() const
     {
         for (int x = 0; x < 64; x++)
         {
-            std::cout << (display[y * 64 + x] ? '#' : '.');
+            CPU_OUT << (display[y * 64 + x] ? '#' : '.');
         }
 
-        std::cout << '\n';
+        CPU_OUT << '\n';
     }
 }
 
 //---- ROM Loading ----
 
+// The console has no filesystem: its ROM arrives over the link as a buffer.
+// This is the form both ends share, and the host's file loader is a thin
+// wrapper over it so there is only one copy of the bounds check.
+bool CPU::LoadROM(const uint8_t *data, std::size_t size)
+{
+    if (size > ROM_CAPACITY)
+        return false;
+
+    for (std::size_t i = 0; i < size; i++)
+        memory[0x200 + i] = data[i];
+
+    return true;
+}
+
+#ifndef ARDUINO
+
 #include <fstream>
+#include <vector>
 
 bool CPU::LoadROM(const std::string &filename)
 {
@@ -486,16 +540,24 @@ bool CPU::LoadROM(const std::string &filename)
         return false;
 
     file.seekg(0, std::ios::end);
-    size_t size = file.tellg();
+    const std::streamoff size = file.tellg();
     file.seekg(0, std::ios::beg);
 
-    if (size > (4096 - 0x200))
+    if (size < 0 || static_cast<std::size_t>(size) > ROM_CAPACITY)
         return false;
 
-    file.read(reinterpret_cast<char *>(&memory[0x200]), size);
+    // Read into a staging buffer rather than straight into memory[0x200], so a
+    // short read cannot leave the ROM half-written into a machine that is then
+    // told the load succeeded.
+    std::vector<uint8_t> rom(static_cast<std::size_t>(size));
 
-    return true;
+    if (size > 0 && !file.read(reinterpret_cast<char *>(rom.data()), size))
+        return false;
+
+    return LoadROM(rom.data(), rom.size());
 }
+
+#endif
 
 //---- Fontset ----
 
